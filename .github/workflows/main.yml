@@ -1,0 +1,117 @@
+name: Build Mac App
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  intel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Find project (unzip if needed)
+        run: |
+          if [ -z "$(find . -name WinterClient.csproj -not -path './unz/*' | head -1)" ]; then
+            find . -name '*.zip' -not -path './.git/*' | while read z; do unzip -o -q "$z" -d unz || true; done
+          fi
+          PROJ=$(find . -name WinterClient.csproj | head -1)
+          if [ -z "$PROJ" ]; then echo "ERROR: WinterClient.csproj not found"; find . -not -path './.git/*' | head -50; exit 1; fi
+          echo "PROJ=$PROJ" >> $GITHUB_ENV
+
+      - name: Publish
+        run: dotnet publish "$PROJ" -c Release -r osx-x64 --self-contained true -p:DebugType=none -o out
+
+      - name: Make .app bundle
+        run: |
+          APP="WinterClient.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp -R out/* "$APP/Contents/MacOS/"
+          chmod +x "$APP/Contents/MacOS/WinterClient"
+          cat > "$APP/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Winter Client</string>
+            <key>CFBundleDisplayName</key><string>Winter Client</string>
+            <key>CFBundleIdentifier</key><string>com.winter.client</string>
+            <key>CFBundleExecutable</key><string>WinterClient</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleVersion</key><string>1.0</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          zip -r -y WinterClient-osx-x64.zip "$APP"
+
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinterClient-mac-osx-x64
+          path: WinterClient-osx-x64.zip
+          if-no-files-found: error
+
+  applesilicon:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Find project (unzip if needed)
+        run: |
+          if [ -z "$(find . -name WinterClient.csproj -not -path './unz/*' | head -1)" ]; then
+            find . -name '*.zip' -not -path './.git/*' | while read z; do unzip -o -q "$z" -d unz || true; done
+          fi
+          PROJ=$(find . -name WinterClient.csproj | head -1)
+          if [ -z "$PROJ" ]; then echo "ERROR: WinterClient.csproj not found"; find . -not -path './.git/*' | head -50; exit 1; fi
+          echo "PROJ=$PROJ" >> $GITHUB_ENV
+
+      - name: Publish
+        run: dotnet publish "$PROJ" -c Release -r osx-arm64 --self-contained true -p:DebugType=none -o out
+
+      - name: Make .app bundle
+        run: |
+          APP="WinterClient.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp -R out/* "$APP/Contents/MacOS/"
+          chmod +x "$APP/Contents/MacOS/WinterClient"
+          cat > "$APP/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Winter Client</string>
+            <key>CFBundleDisplayName</key><string>Winter Client</string>
+            <key>CFBundleIdentifier</key><string>com.winter.client</string>
+            <key>CFBundleExecutable</key><string>WinterClient</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleVersion</key><string>1.0</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --keepParent "$APP" WinterClient-osx-arm64.zip
+
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinterClient-mac-osx-arm64
+          path: WinterClient-osx-arm64.zip
+          if-no-files-found: error
